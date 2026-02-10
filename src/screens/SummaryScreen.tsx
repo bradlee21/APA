@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+﻿import { useMemo, useState } from "react";
 import { Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { createMatch } from "../engine/apa9";
+import { getApaTeamScore } from "../utils/apaTeamScore";
 import { deriveInningRows } from "../utils/deriveInnings";
 import type { RootStackParamList } from "../types/navigation";
 import { useFeltTheme } from "../ui/FeltThemeProvider";
@@ -28,6 +29,9 @@ export default function SummaryScreen({ navigation, route }: Props) {
   const winnerName = winnerId === "A" ? playerAName : playerBName;
   const winnerScore = winnerId === "A" ? playerAScore : playerBScore;
   const loserScore = winnerId === "A" ? playerBScore : playerAScore;
+  const loserSkill = winnerId === "A" ? finalState.config.skillLevelB : finalState.config.skillLevelA;
+  const loserPoints = winnerId === "A" ? playerBScore : playerAScore;
+  const teamScore = getApaTeamScore(loserSkill, loserPoints);
 
   const progressA =
     finalState.pointsToWinA > 0 ? Math.min(1, playerAScore / finalState.pointsToWinA) : 0;
@@ -85,7 +89,7 @@ export default function SummaryScreen({ navigation, route }: Props) {
   const inningRows = useMemo(() => deriveInningRows(finalState), [finalState]);
 
   const formatValue = (value: number | undefined | null) =>
-    Number.isFinite(value) ? String(value) : "—";
+    Number.isFinite(value) ? String(value) : "-";
 
   const handleRematch = () => {
     setShowRematchModal(true);
@@ -106,19 +110,32 @@ export default function SummaryScreen({ navigation, route }: Props) {
       <FeltBackground />
       <View style={styles.body}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={[styles.heroCard, { backgroundColor: appTheme.colors.card, borderColor: appTheme.colors.cardBorder }]}>
+          <View
+            style={[
+              styles.heroCard,
+              { backgroundColor: appTheme.colors.card, borderColor: appTheme.colors.cardBorder },
+            ]}
+          >
             <Text style={styles.heroLabel}>Winner</Text>
             <Text style={styles.heroName}>{winnerName}</Text>
             <Text style={styles.heroScore}>
-              {winnerScore} — {loserScore}
+              {winnerScore} - {loserScore}
+            </Text>
+            <Text style={styles.heroTeamScore}>
+              Team score: {teamScore.winner}-{teamScore.loser}
             </Text>
             <Text style={styles.heroMeta} numberOfLines={1} ellipsizeMode="tail">
-              Race A {finalState.pointsToWinA} / B {finalState.pointsToWinB} · Innings{" "}
-              {formatValue(finalState.innings)} · Racks {formatValue(stats.racksPlayed)}
+              Race A {finalState.pointsToWinA} / B {finalState.pointsToWinB} - Innings{" "}
+              {formatValue(finalState.innings)} - Racks {formatValue(stats.racksPlayed)}
             </Text>
           </View>
 
-          <View style={[styles.card, { backgroundColor: appTheme.colors.card, borderColor: appTheme.colors.cardBorder }]}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: appTheme.colors.card, borderColor: appTheme.colors.cardBorder },
+            ]}
+          >
             <Text style={styles.cardTitle}>Goal Progress</Text>
             <View style={styles.progressRow}>
               <View style={styles.progressColumn}>
@@ -142,7 +159,12 @@ export default function SummaryScreen({ navigation, route }: Props) {
             </View>
           </View>
 
-          <View style={[styles.card, { backgroundColor: appTheme.colors.card, borderColor: appTheme.colors.cardBorder }]}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: appTheme.colors.card, borderColor: appTheme.colors.cardBorder },
+            ]}
+          >
             <Text style={styles.cardTitle}>Key Stats</Text>
             <View style={styles.statsGrid}>
               {[
@@ -152,6 +174,8 @@ export default function SummaryScreen({ navigation, route }: Props) {
                 { label: "Fouls", value: formatValue(stats.foulCount) },
                 { label: "9-Balls", value: formatValue(stats.nineBallCount) },
                 { label: "Breaks", value: formatValue(stats.racksPlayed) },
+                { label: `${playerAName} Safeties`, value: formatValue(finalState.safetiesA) },
+                { label: `${playerBName} Safeties`, value: formatValue(finalState.safetiesB) },
               ].map((item) => (
                 <View key={item.label} style={styles.statTile}>
                   <Text style={styles.statLabel}>{item.label}</Text>
@@ -161,10 +185,15 @@ export default function SummaryScreen({ navigation, route }: Props) {
             </View>
           </View>
 
-          <View style={[styles.card, { backgroundColor: appTheme.colors.card, borderColor: appTheme.colors.cardBorder }]}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: appTheme.colors.card, borderColor: appTheme.colors.cardBorder },
+            ]}
+          >
             <Text style={styles.cardTitle}>Innings Recap</Text>
             {inningRows.length === 0 ? (
-              <Text style={styles.emptyText}>—</Text>
+              <Text style={styles.emptyText}>-</Text>
             ) : (
               <ScrollView
                 style={styles.inningsList}
@@ -179,7 +208,7 @@ export default function SummaryScreen({ navigation, route }: Props) {
                   if (row.endedBy === "FOUL") metaParts.push("Foul");
                   if (row.endedBy === "MISS") metaParts.push("Miss");
                   if (row.endedBy === "RACK_END") metaParts.push("Rack ended");
-                  const meta = metaParts.join(" · ");
+                  const meta = metaParts.join(" - ");
                   return (
                     <View key={`${row.rackNumber}-${row.inningNumber}`} style={styles.inningRow}>
                       <View style={styles.inningRowLeft}>
@@ -189,8 +218,12 @@ export default function SummaryScreen({ navigation, route }: Props) {
                         </Text>
                       </View>
                       <View style={styles.inningRowRight}>
-                        <Text style={styles.inningRowCount}>{playerAName}: {aCount}</Text>
-                        <Text style={styles.inningRowCount}>{playerBName}: {bCount}</Text>
+                        <Text style={styles.inningRowCount}>
+                          {playerAName}: {aCount}
+                        </Text>
+                        <Text style={styles.inningRowCount}>
+                          {playerBName}: {bCount}
+                        </Text>
                       </View>
                     </View>
                   );
@@ -290,6 +323,12 @@ const styles = StyleSheet.create({
     fontSize: 32,
     fontWeight: "700",
     marginBottom: 8,
+  },
+  heroTeamScore: {
+    color: "#9aa7b5",
+    fontSize: 13,
+    fontWeight: "600",
+    marginBottom: 6,
   },
   heroMeta: {
     color: "#9aa7b5",

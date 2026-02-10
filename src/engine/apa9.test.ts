@@ -6,6 +6,7 @@ import {
   miss,
   foul,
   confirmRack,
+  toggleSafety,
   undo,
   getRackSummary,
   type MatchState,
@@ -155,5 +156,24 @@ describe("APA 9-ball engine", () => {
     const sum = getRackSummary(s);
     expect(sum.dead).toBe(6);
     expect(sum.total).toBe(10);
+  });
+
+  it("toggles a safety for the current shooter without changing turns", () => {
+    let s = newMatch("A");
+    expect(s.currentShooter).toBe("A");
+    expect(s.safetiesA).toBe(0);
+    s = toggleSafety(s);
+    expect(s.safetiesA).toBe(1);
+    expect(s.currentShooter).toBe("A");
+    s = toggleSafety(s);
+    expect(s.safetiesA).toBe(0);
+  });
+
+  it("undo restores safety toggle", () => {
+    let s = newMatch("A");
+    s = toggleSafety(s);
+    expect(s.safetiesA).toBe(1);
+    s = undo(s);
+    expect(s.safetiesA).toBe(0);
   });
 });

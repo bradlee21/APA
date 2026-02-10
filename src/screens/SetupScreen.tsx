@@ -25,12 +25,13 @@ type Props = NativeStackScreenProps<RootStackParamList, "Setup">;
 type AccordionId = "players" | "settings" | null;
 
 const skillLevels = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-const START_BAR_HEIGHT = 96;
+const START_BAR_HEIGHT = 84;
 
 type AccordionCardProps = {
   title: string;
   expanded: boolean;
-  preview?: string;
+  preview?: ReactNode;
+  editLabel?: string;
   onToggle: () => void;
   cardStyle?: {
     backgroundColor?: string;
@@ -43,6 +44,7 @@ function AccordionCard({
   title,
   expanded,
   preview,
+  editLabel,
   onToggle,
   cardStyle,
   children,
@@ -52,9 +54,20 @@ function AccordionCard({
       <Pressable style={styles.cardHeader} onPress={onToggle}>
         <View style={styles.cardHeaderText}>
           <Text style={styles.cardTitle}>{title}</Text>
-          {!expanded && preview ? <Text style={styles.cardPreview}>{preview}</Text> : null}
+          {!expanded && preview ? (
+            <View style={styles.cardPreviewRow}>
+              {typeof preview === "string" ? (
+                <Text style={styles.cardPreviewText}>{preview}</Text>
+              ) : (
+                preview
+              )}
+            </View>
+          ) : null}
         </View>
-        <Text style={styles.cardChevron}>{expanded ? "-" : "+"}</Text>
+        <View style={styles.cardHeaderRight}>
+          {!expanded && editLabel ? <Text style={styles.cardEditLabel}>{editLabel}</Text> : null}
+          <Text style={styles.cardChevron}>{expanded ? "v" : ">"}</Text>
+        </View>
       </Pressable>
       {expanded && <View style={styles.cardContent}>{children}</View>}
     </View>
@@ -71,6 +84,7 @@ export default function SetupScreen({ navigation }: Props) {
   const [showThemeModal, setShowThemeModal] = useState(false);
   const { feltTheme, setFeltTheme, appTheme } = useFeltTheme();
   const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, 12);
 
   useEffect(() => {
     if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -104,9 +118,22 @@ export default function SetupScreen({ navigation }: Props) {
   const raceLabel = `${previewMatch.pointsToWinA}-${previewMatch.pointsToWinB}`;
   const breakLabel = breaksFirst === "A" ? previewNames.aName : previewNames.bName;
 
+  const shouldAutoCollapsePlayers =
+    playerAName.trim().length > 0 &&
+    playerBName.trim().length > 0 &&
+    playerAName.trim() !== "Player A" &&
+    playerBName.trim() !== "Player B";
+
   const toggleSection = (section: AccordionId) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpandedSection((prev) => (prev === section ? null : section));
+  };
+
+  const handlePlayerBlur = () => {
+    if (expandedSection !== "players") return;
+    if (!shouldAutoCollapsePlayers) return;
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setExpandedSection(null);
   };
 
   const startMatch = () => {
@@ -127,7 +154,7 @@ export default function SetupScreen({ navigation }: Props) {
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: START_BAR_HEIGHT + insets.bottom + 16 },
+          { paddingBottom: START_BAR_HEIGHT + bottomInset + 16 },
         ]}
       >
         <View
@@ -165,6 +192,7 @@ export default function SetupScreen({ navigation }: Props) {
             <TextInput
               value={playerAName}
               onChangeText={setPlayerAName}
+              onBlur={handlePlayerBlur}
               placeholder="Player A"
               placeholderTextColor="#6c7a89"
               style={[
@@ -178,6 +206,7 @@ export default function SetupScreen({ navigation }: Props) {
             <TextInput
               value={playerBName}
               onChangeText={setPlayerBName}
+              onBlur={handlePlayerBlur}
               placeholder="Player B"
               placeholderTextColor="#6c7a89"
               style={[
@@ -188,32 +217,48 @@ export default function SetupScreen({ navigation }: Props) {
           </View>
           <View style={styles.divider} />
           <Text style={styles.subLabel}>Player A skill</Text>
-          <View style={styles.skillPillRow}>
-            {skillLevels.map((level) => (
+          <View style={styles.segmentGroup}>
+            {skillLevels.map((level, index) => (
               <Pressable
                 key={`a-${level}`}
                 onPress={() => setSkillLevelA(level)}
                 style={[
-                  styles.skillPill,
-                  skillLevelA === level && styles.skillPillActive,
+                  styles.segmentItem,
+                  index < skillLevels.length - 1 && styles.segmentDivider,
+                  skillLevelA === level && styles.segmentItemActive,
                 ]}
               >
-                <Text style={styles.skillPillText}>{level}</Text>
+                <Text
+                  style={[
+                    styles.segmentText,
+                    skillLevelA === level && styles.segmentTextActive,
+                  ]}
+                >
+                  {level}
+                </Text>
               </Pressable>
             ))}
           </View>
           <Text style={[styles.subLabel, styles.subLabelSpacing]}>Player B skill</Text>
-          <View style={styles.skillPillRow}>
-            {skillLevels.map((level) => (
+          <View style={styles.segmentGroup}>
+            {skillLevels.map((level, index) => (
               <Pressable
                 key={`b-${level}`}
                 onPress={() => setSkillLevelB(level)}
                 style={[
-                  styles.skillPill,
-                  skillLevelB === level && styles.skillPillActive,
+                  styles.segmentItem,
+                  index < skillLevels.length - 1 && styles.segmentDivider,
+                  skillLevelB === level && styles.segmentItemActive,
                 ]}
               >
-                <Text style={styles.skillPillText}>{level}</Text>
+                <Text
+                  style={[
+                    styles.segmentText,
+                    skillLevelB === level && styles.segmentTextActive,
+                  ]}
+                >
+                  {level}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -223,11 +268,21 @@ export default function SetupScreen({ navigation }: Props) {
           title="Match Settings"
           expanded={expandedSection === "settings"}
           onToggle={() => toggleSection("settings")}
-          preview={`${feltTheme.name} - ${breakLabel} breaks`}
+          preview={
+            <View style={styles.settingsPreview}>
+              <View style={[styles.previewDot, { backgroundColor: feltTheme.background }]} />
+              <Text style={styles.previewText}>{feltTheme.name}</Text>
+              <View style={styles.previewDivider} />
+              <View style={styles.previewChip}>
+                <Text style={styles.previewChipText}>{breakLabel} breaks</Text>
+              </View>
+            </View>
+          }
           cardStyle={{
             backgroundColor: appTheme.colors.card,
             borderColor: appTheme.colors.cardBorder,
           }}
+          editLabel="Edit"
         >
           <Text style={styles.subLabel}>Felt theme</Text>
           <Pressable style={styles.selectRow} onPress={() => setShowThemeModal(true)}>
@@ -270,8 +325,8 @@ export default function SetupScreen({ navigation }: Props) {
         style={[
           styles.startBar,
           {
-            height: START_BAR_HEIGHT + insets.bottom,
-            paddingBottom: insets.bottom,
+            height: START_BAR_HEIGHT + bottomInset,
+            paddingBottom: bottomInset,
             backgroundColor: appTheme.colors.background2,
             borderTopColor: appTheme.colors.cardBorder,
           },
@@ -297,7 +352,7 @@ export default function SetupScreen({ navigation }: Props) {
               {
                 backgroundColor: appTheme.colors.card,
                 borderColor: appTheme.colors.cardBorder,
-                paddingBottom: Math.max(insets.bottom, 12),
+                paddingBottom: bottomInset,
               },
             ]}
             onPress={() => null}
@@ -391,15 +446,64 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
   },
-  cardPreview: {
-    color: "#9aa7b5",
+  cardPreviewRow: {
+    marginTop: 6,
+  },
+  cardPreviewText: {
+    color: "#c6d0db",
     fontSize: 12,
-    marginTop: 4,
+  },
+  settingsPreview: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexWrap: "wrap",
+  },
+  previewDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 999,
+  },
+  previewText: {
+    color: "#c6d0db",
+    fontSize: 12,
+    fontWeight: "600",
+    flexShrink: 1,
+  },
+  previewDivider: {
+    width: 1,
+    height: 12,
+    backgroundColor: "rgba(255,255,255,0.16)",
+  },
+  previewChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+    flexShrink: 1,
+  },
+  previewChipText: {
+    color: "#c6d0db",
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  cardHeaderRight: {
+    alignItems: "flex-end",
+    justifyContent: "center",
+    paddingLeft: 12,
+    paddingVertical: 4,
+    minWidth: 48,
+  },
+  cardEditLabel: {
+    color: "#9aa7b5",
+    fontSize: 11,
+    marginBottom: 2,
   },
   cardChevron: {
     color: "#9aa7b5",
     fontSize: 20,
-    paddingLeft: 12,
   },
   cardContent: {
     marginTop: 12,
@@ -431,29 +535,34 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: "rgba(255,255,255,0.06)",
   },
-  skillPillRow: {
+  segmentGroup: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  skillPill: {
-    minWidth: 28,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
     borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    overflow: "hidden",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: "rgba(255,255,255,0.12)",
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
+  segmentItem: {
+    flex: 1,
+    height: 44,
     alignItems: "center",
+    justifyContent: "center",
   },
-  skillPillActive: {
-    backgroundColor: "rgba(77,163,255,0.2)",
-    borderColor: "rgba(77,163,255,0.6)",
+  segmentDivider: {
+    borderRightWidth: 1,
+    borderRightColor: "rgba(255,255,255,0.08)",
   },
-  skillPillText: {
-    color: "#f2f5f7",
+  segmentItemActive: {
+    backgroundColor: "rgba(77,163,255,0.28)",
+  },
+  segmentText: {
+    color: "#9aa7b5",
     fontWeight: "600",
     fontSize: 12,
+  },
+  segmentTextActive: {
+    color: "#f2f5f7",
   },
   selectRow: {
     flexDirection: "row",
@@ -518,7 +627,7 @@ const styles = StyleSheet.create({
   },
   startBarInner: {
     justifyContent: "center",
-    gap: 8,
+    gap: 6,
   },
   helperText: {
     color: "#9aa7b5",
@@ -526,7 +635,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   startButton: {
-    paddingVertical: 14,
+    paddingVertical: 12,
     borderRadius: 12,
     backgroundColor: "#4da3ff",
     alignItems: "center",

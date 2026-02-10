@@ -10,6 +10,9 @@ export type InningRow = {
   complete: boolean;
   uiComplete: boolean;
   breakInning: boolean;
+  safety?: boolean;
+  safetyTop?: boolean;
+  safetyBottom?: boolean;
   endedBy?: "MISS" | "FOUL" | "RACK_END";
   autoDeadCount?: number;
 };
@@ -129,5 +132,18 @@ export const deriveInningRows = (state: MatchState): InningRow[] => {
   }
 
   rows.push(currentRow);
-  return rows;
+
+  const safetyMarks = state.safetyMarks ?? {};
+  return rows.map((row) => {
+    const key = `${row.rackNumber}:${row.inningNumber}`;
+    const mark = safetyMarks[key];
+    const safetyTop = !!mark?.[topId];
+    const safetyBottom = !!mark?.[bottomId];
+    return {
+      ...row,
+      safety: safetyTop || safetyBottom,
+      safetyTop,
+      safetyBottom,
+    };
+  });
 };

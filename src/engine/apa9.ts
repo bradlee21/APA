@@ -1,7 +1,7 @@
 export type PlayerId = "A" | "B";
 export type BallNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export type BallStatus = "available" | "madeByA" | "madeByB" | "dead";
-export type EventType = "POCKET" | "DEAD" | "MISS" | "FOUL" | "CONFIRM_RACK";
+export type EventType = "POCKET" | "DEAD" | "MISS" | "FOUL" | "CONFIRM_RACK" | "SAFETY";
 
 export interface MatchConfig {
   playerAName: string;
@@ -37,6 +37,9 @@ export interface MatchState {
   breaker: PlayerId;
   lastEventType?: EventType;
   lastEventBall?: BallNumber;
+  safetiesA: number;
+  safetiesB: number;
+  safetyMarks: Record<string, { A: boolean; B: boolean }>;
   rack: RackState;
   totals: TotalsState;
   matchEnded: boolean;
@@ -122,6 +125,9 @@ export function createMatch(config: MatchConfig): MatchState {
     breaker: config.breaksFirst,
     lastEventType: undefined,
     lastEventBall: undefined,
+    safetiesA: 0,
+    safetiesB: 0,
+    safetyMarks: {},
     rack: {
       rackPointsA: 0,
       rackPointsB: 0,
@@ -218,6 +224,34 @@ export function markDeadBall(state: MatchState, ball: BallNumber): MatchState {
   return commit(
     state,
     buildNext(state, { rack, lastEventType: "DEAD", lastEventBall: ball }),
+  );
+}
+
+export function toggleSafety(state: MatchState): MatchState {
+  assertCanScore(state);
+  const inningNumber = state.innings + 1;
+  const key = `${state.rackNumber}:${inningNumber}`;
+  const current = state.safetyMarks[key] ?? { A: false, B: false };
+  const shooter = state.currentShooter;
+  const nextValue = !current[shooter];
+  const safetiesA = state.safetiesA + (shooter === "A" ? (nextValue ? 1 : -1) : 0);
+  const safetiesB = state.safetiesB + (shooter === "B" ? (nextValue ? 1 : -1) : 0);
+  const safetyMarks = {
+    ...state.safetyMarks,
+    [key]: {
+      ...current,
+      [shooter]: nextValue,
+    },
+  };
+  return commit(
+    state,
+    buildNext(state, {
+      safetiesA,
+      safetiesB,
+      safetyMarks,
+      lastEventType: "SAFETY",
+      lastEventBall: undefined,
+    }),
   );
 }
 

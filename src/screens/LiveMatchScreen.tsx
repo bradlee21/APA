@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  FlatList,
   Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
-  SafeAreaView,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   confirmRack,
   foul,
@@ -17,13 +18,14 @@ import {
   miss,
   markDeadBall,
   pocketBall,
+  toggleSafety,
   undo,
   type BallNumber,
   type MatchState,
 } from "../engine/apa9";
 import type { RootStackParamList } from "../types/navigation";
 import BilliardBall from "../components/BilliardBall";
-import { deriveInningRows } from "../utils/deriveInnings";
+import { deriveInningRows, type InningRow } from "../utils/deriveInnings";
 import { useFeltTheme } from "../ui/FeltThemeProvider";
 import FeltBackground from "../ui/FeltBackground";
 
@@ -37,8 +39,11 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
   const [deadMode, setDeadMode] = useState(false);
   const [showMatchEndModal, setShowMatchEndModal] = useState(false);
   const longPressHandledRef = useRef(false);
+  const logListRef = useRef<FlatList<InningRow>>(null);
+  const isLogNearBottomRef = useRef(true);
   const insets = useSafeAreaInsets();
   const ACTION_BAR_HEIGHT = 72;
+  const bottomInset = Math.max(insets.bottom, 12);
   const { appTheme } = useFeltTheme();
 
   useEffect(() => {
@@ -52,6 +57,7 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
       setShowMatchEndModal(false);
     }
   }, [state.matchEnded]);
+
   useEffect(() => {
     if (state.rack.rackEnded) {
       setDeadMode(false);
@@ -60,7 +66,6 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
 
   const summary = useMemo(() => getRackSummary(state), [state]);
   const inningRows = useMemo(() => deriveInningRows(state), [state]);
-  const showEmptyLog = state.history.length === 0;
   const latestOpenRowIndex = useMemo(() => {
     let index = -1;
     inningRows.forEach((row, idx) => {
@@ -68,6 +73,25 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
     });
     return index;
   }, [inningRows]);
+
+  const handleLogScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    const distanceFromBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    isLogNearBottomRef.current = distanceFromBottom < 80;
+  };
+
+  const handleLogContentSizeChange = () => {
+    if (isLogNearBottomRef.current) {
+      logListRef.current?.scrollToEnd({ animated: true });
+    }
+  };
+
+  useEffect(() => {
+    if (inningRows.length === 0) return;
+    if (isLogNearBottomRef.current) {
+      logListRef.current?.scrollToEnd({ animated: true });
+    }
+  }, [inningRows.length]);
 
   const safeUpdate = (updater: (prev: MatchState) => MatchState) => {
     try {
@@ -113,14 +137,21 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
     state.totals.totalPointsA >= state.pointsToWinA ? playerAName : playerBName;
   const isShooterA = state.currentShooter === "A";
   const isShooterB = state.currentShooter === "B";
+  const currentInningKey = `${state.rackNumber}:${state.innings + 1}`;
+  const safetyForInning = state.safetyMarks[currentInningKey];
+  const safetyActive = !!safetyForInning?.[state.currentShooter];
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: appTheme.colors.background }]}>
+    <SafeAreaView
+      edges={["top"]}
+      style={[styles.container, { backgroundColor: appTheme.colors.background }]}
+    >
       <FeltBackground />
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: ACTION_BAR_HEIGHT + insets.bottom + 16 },
+
+      <View
+        style={[
+          styles.content,
+          { paddingBottom: ACTION_BAR_HEIGHT + bottomInset + 16 },
         ]}
       >
         <View
@@ -132,29 +163,35 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
           <View style={styles.scoreboardRow}>
             <View style={[styles.scoreColumn, isShooterA && styles.scoreColumnActive]}>
               <Text style={styles.scoreName}>{playerAName}</Text>
-              {isShooterA && (
-                <View style={styles.atTablePill}>
-                  <Text style={styles.atTableText}>At table</Text>
-                </View>
-              )}
+              <View style={styles.atTableSlot}>
+                {isShooterA && (
+                  <View style={styles.atTablePill}>
+                    <Text style={styles.atTableText}>At table</Text>
+                  </View>
+                )}
+              </View>
               <Text style={styles.scoreGoal}>Goal {state.pointsToWinA}</Text>
+              <Text style={styles.scoreSub}>Safeties: {state.safetiesA}</Text>
               <Text style={styles.scoreValue}>{state.totals.totalPointsA}</Text>
             </View>
             <View style={[styles.scoreDivider, { backgroundColor: appTheme.colors.cardBorder }]} />
             <View style={[styles.scoreColumn, isShooterB && styles.scoreColumnActive]}>
               <Text style={styles.scoreName}>{playerBName}</Text>
-              {isShooterB && (
-                <View style={styles.atTablePill}>
-                  <Text style={styles.atTableText}>At table</Text>
-                </View>
-              )}
+              <View style={styles.atTableSlot}>
+                {isShooterB && (
+                  <View style={styles.atTablePill}>
+                    <Text style={styles.atTableText}>At table</Text>
+                  </View>
+                )}
+              </View>
               <Text style={styles.scoreGoal}>Goal {state.pointsToWinB}</Text>
+              <Text style={styles.scoreSub}>Safeties: {state.safetiesB}</Text>
               <Text style={styles.scoreValue}>{state.totals.totalPointsB}</Text>
             </View>
           </View>
           <View style={styles.statsInlineRow}>
             <Text style={styles.statsInlineText}>
-              Rack {state.rackNumber} · Inning {state.innings} · Dead {summary.dead}
+              Rack {state.rackNumber} - Inning {state.innings} - Dead {summary.dead}
             </Text>
           </View>
         </View>
@@ -164,6 +201,7 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
           style={[
             styles.logCard,
             { backgroundColor: appTheme.colors.card, borderColor: appTheme.colors.cardBorder },
+            styles.logCardFill,
           ]}
         >
           <View style={styles.logHeaderRow}>
@@ -171,89 +209,95 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
             <Text style={[styles.logHeaderText, styles.logHeaderCenter]}>INNINGS</Text>
             <Text style={[styles.logHeaderText, styles.logHeaderRight]}>{playerBName}</Text>
           </View>
-          <ScrollView
-            style={styles.logScroll}
+          <FlatList
+            ref={logListRef}
+            style={styles.logList}
             contentContainerStyle={styles.logContent}
-            nestedScrollEnabled
-          >
-            {showEmptyLog ? (
+            data={inningRows}
+            keyExtractor={(row, index) => `${row.rackNumber}-${row.inningNumber}-${index}`}
+            onScroll={handleLogScroll}
+            scrollEventThrottle={16}
+            onContentSizeChange={handleLogContentSizeChange}
+            ListEmptyComponent={
               <View style={styles.logEmpty}>
                 <Text style={styles.logEmptyText}>
                   No innings yet - start by selecting the breaking player.
                 </Text>
               </View>
-            ) : (
-              inningRows.map((row, index) => {
-                const isLatestOpen = index === latestOpenRowIndex;
-                const showLeftIndicator = isLatestOpen && row.endedBy === undefined && state.currentShooter === "A";
-                const showRightIndicator = isLatestOpen && row.endedBy === undefined && state.currentShooter === "B";
-                const showInProgress = isLatestOpen && row.endedBy === undefined;
-                const aBalls = row.topPlayerId === "A" ? row.topBalls : row.bottomBalls;
-                const bBalls = row.topPlayerId === "A" ? row.bottomBalls : row.topBalls;
-                const metaParts = [`Rack ${row.rackNumber}`];
-                if (row.breakInning) metaParts.push("Break");
-                if (row.endedBy === "MISS") metaParts.push("Miss");
-                if (row.endedBy === "FOUL") metaParts.push("Foul");
-                if (row.endedBy === "RACK_END") metaParts.push("Rack ended");
-                if (row.endedBy === "RACK_END" && row.autoDeadCount && row.autoDeadCount > 0) {
-                  metaParts.push(`Auto-dead +${row.autoDeadCount}`);
-                }
-                if (showInProgress) metaParts.push("In progress");
-                const metaLine = metaParts.join(" · ");
-                return (
-                  <View key={`${row.rackNumber}-${row.inningNumber}-${index}`}>
-                    <View style={styles.logRow}>
-                      <View style={styles.logLaneLeft}>
-                        {showLeftIndicator && <View style={styles.atTableDot} />}
-                        {aBalls.length === 0 ? (
-                          <Text style={styles.lanePlaceholder}>-</Text>
-                        ) : (
-                          <>
-                            {aBalls.slice(0, 5).map((ball, idx) => (
-                              <View key={`${row.inningNumber}-top-${ball}-${idx}`} style={styles.logBall}>
-                                <BilliardBall number={ball} size={18} interactive={false} />
-                              </View>
-                            ))}
-                            {aBalls.length > 5 && (
-                              <View style={styles.laneOverflowChip}>
-                                <Text style={styles.laneOverflowText}>+{aBalls.length - 5}</Text>
-                              </View>
-                            )}
-                          </>
-                        )}
-                      </View>
-                      <View style={styles.logCenter}>
-                        <Text style={styles.logInningTitle}>Inning {row.inningNumber}</Text>
-                        <Text style={styles.logMetaLine} numberOfLines={1} ellipsizeMode="tail">
-                          {metaLine}
-                        </Text>
-                      </View>
-                      <View style={styles.logLaneRight}>
-                        {bBalls.length === 0 ? (
-                          <Text style={styles.lanePlaceholder}>-</Text>
-                        ) : (
-                          <>
-                            {bBalls.slice(0, 5).map((ball, idx) => (
-                              <View key={`${row.inningNumber}-bot-${ball}-${idx}`} style={styles.logBall}>
-                                <BilliardBall number={ball} size={18} interactive={false} />
-                              </View>
-                            ))}
-                            {bBalls.length > 5 && (
-                              <View style={styles.laneOverflowChip}>
-                                <Text style={styles.laneOverflowText}>+{bBalls.length - 5}</Text>
-                              </View>
-                            )}
-                          </>
-                        )}
-                        {showRightIndicator && <View style={styles.atTableDot} />}
-                      </View>
+            }
+            renderItem={({ item: row, index }) => {
+              const isLatestOpen = index === latestOpenRowIndex;
+              const showLeftIndicator =
+                isLatestOpen && row.endedBy === undefined && state.currentShooter === "A";
+              const showRightIndicator =
+                isLatestOpen && row.endedBy === undefined && state.currentShooter === "B";
+              const showInProgress = isLatestOpen && row.endedBy === undefined;
+              const aBalls = row.topPlayerId === "A" ? row.topBalls : row.bottomBalls;
+              const bBalls = row.topPlayerId === "A" ? row.bottomBalls : row.topBalls;
+              const metaParts = [`Rack ${row.rackNumber}`];
+              if (row.breakInning) metaParts.push("Break");
+              if (row.safety) metaParts.push("Safety");
+              if (row.endedBy === "MISS") metaParts.push("Miss");
+              if (row.endedBy === "FOUL") metaParts.push("Foul");
+              if (row.endedBy === "RACK_END") metaParts.push("Rack ended");
+              if (row.endedBy === "RACK_END" && row.autoDeadCount && row.autoDeadCount > 0) {
+                metaParts.push(`Auto-dead +${row.autoDeadCount}`);
+              }
+              if (showInProgress) metaParts.push("In progress");
+              const metaLine = metaParts.join(" - ");
+              return (
+                <View>
+                  <View style={styles.logRow}>
+                    <View style={styles.logLaneLeft}>
+                      {showLeftIndicator && <View style={styles.atTableDot} />}
+                      {aBalls.length === 0 ? (
+                        <Text style={styles.lanePlaceholder}>-</Text>
+                      ) : (
+                        <>
+                          {aBalls.slice(0, 5).map((ball, idx) => (
+                            <View key={`${row.inningNumber}-top-${ball}-${idx}`} style={styles.logBall}>
+                              <BilliardBall number={ball} size={18} interactive={false} />
+                            </View>
+                          ))}
+                          {aBalls.length > 5 && (
+                            <View style={styles.laneOverflowChip}>
+                              <Text style={styles.laneOverflowText}>+{aBalls.length - 5}</Text>
+                            </View>
+                          )}
+                        </>
+                      )}
                     </View>
-                    {index < inningRows.length - 1 && <View style={styles.logDivider} />}
+                    <View style={styles.logCenter}>
+                      <Text style={styles.logInningTitle}>Inning {row.inningNumber}</Text>
+                      <Text style={styles.logMetaLine} numberOfLines={1} ellipsizeMode="tail">
+                        {metaLine}
+                      </Text>
+                    </View>
+                    <View style={styles.logLaneRight}>
+                      {bBalls.length === 0 ? (
+                        <Text style={styles.lanePlaceholder}>-</Text>
+                      ) : (
+                        <>
+                          {bBalls.slice(0, 5).map((ball, idx) => (
+                            <View key={`${row.inningNumber}-bot-${ball}-${idx}`} style={styles.logBall}>
+                              <BilliardBall number={ball} size={18} interactive={false} />
+                            </View>
+                          ))}
+                          {bBalls.length > 5 && (
+                            <View style={styles.laneOverflowChip}>
+                              <Text style={styles.laneOverflowText}>+{bBalls.length - 5}</Text>
+                            </View>
+                          )}
+                        </>
+                      )}
+                      {showRightIndicator && <View style={styles.atTableDot} />}
+                    </View>
                   </View>
-                );
-              })
-            )}
-          </ScrollView>
+                  {index < inningRows.length - 1 && <View style={styles.logDivider} />}
+                </View>
+              );
+            }}
+          />
         </View>
 
         {error && <Text style={styles.errorText}>{error}</Text>}
@@ -281,16 +325,15 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
             );
           })}
         </View>
-
-      </ScrollView>
+      </View>
 
       {!state.rack.rackEnded && !state.matchEnded && (
         <View
           style={[
             styles.actionBar,
             {
-              paddingBottom: insets.bottom,
-              height: ACTION_BAR_HEIGHT + insets.bottom,
+              paddingBottom: bottomInset,
+              height: ACTION_BAR_HEIGHT + bottomInset,
               backgroundColor: appTheme.colors.background2,
               borderTopColor: appTheme.colors.cardBorder,
             },
@@ -302,6 +345,14 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
             </Pressable>
             <Pressable style={styles.actionBarButton} onPress={() => safeUpdate(foul)}>
               <Text style={styles.actionBarText}>Foul</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.actionBarButton, safetyActive && styles.actionBarButtonActive]}
+              onPress={() => safeUpdate(toggleSafety)}
+            >
+              <Text style={[styles.actionBarText, safetyActive && styles.actionBarTextActive]}>
+                Safety
+              </Text>
             </Pressable>
             <Pressable
               style={[styles.actionBarButton, deadMode && styles.actionBarButtonActive]}
@@ -384,7 +435,7 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
                     navigation.replace("Summary", { finalState: state });
                   }}
                 >
-                  <Text style={styles.modalButtonText}>End Match</Text>
+                  <Text style={styles.modalButtonText}>Game Summary</Text>
                 </Pressable>
               </View>
             </View>
@@ -399,7 +450,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  scrollContent: {
+  content: {
+    flex: 1,
     paddingHorizontal: 16,
     paddingTop: 12,
   },
@@ -451,16 +503,29 @@ const styles = StyleSheet.create({
   scoreValue: {
     color: "#f2f5f7",
     fontSize: 50,
+    lineHeight: 56,
     fontWeight: "700",
     marginTop: 4,
+    textAlign: "center",
+    includeFontPadding: false,
   },
   scoreGoal: {
     color: "#9aa7b5",
     fontSize: 11,
     marginTop: 6,
   },
-  atTablePill: {
+  scoreSub: {
+    color: "#9aa7b5",
+    fontSize: 11,
+    marginTop: 4,
+  },
+  atTableSlot: {
     marginTop: 6,
+    minHeight: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  atTablePill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
@@ -511,11 +576,15 @@ const styles = StyleSheet.create({
     borderColor: "#1f2a36",
     paddingVertical: 6,
   },
-  logScroll: {
-    maxHeight: 220,
+  logCardFill: {
+    flex: 1,
+    minHeight: 0,
+  },
+  logList: {
+    flex: 1,
   },
   logContent: {
-    paddingBottom: 6,
+    paddingBottom: 12,
   },
   logRow: {
     flexDirection: "row",
