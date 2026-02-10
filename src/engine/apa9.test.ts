@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createMatch,
   pocketBall,
-  addDeadBall,
+  markDeadBall,
   miss,
   foul,
   confirmRack,
@@ -38,7 +38,7 @@ describe("APA 9-ball engine", () => {
 
   it("dead balls increase dead count but not player totals", () => {
     let s = newMatch("A");
-    s = addDeadBall(s);
+    s = markDeadBall(s, 3);
     s = pocketBall(s, 2);
     const sum = getRackSummary(s);
     expect(sum.dead).toBe(1);
@@ -87,15 +87,14 @@ describe("APA 9-ball engine", () => {
     s = pocketBall(s, 9);
     expect(s.rack.rackEnded).toBe(true);
     expect(() => pocketBall(s, 1)).toThrow();
-    expect(() => addDeadBall(s)).toThrow();
+    expect(() => markDeadBall(s, 2)).toThrow();
     expect(() => miss(s)).toThrow();
     expect(() => foul(s)).toThrow();
   });
 
   it("confirmRack requires rack total to equal 10 and then resets rack counters", () => {
     let s = newMatch("A");
-    // Mark 8 dead balls and then make 9 (2 points) -> total 10
-    for (let i = 0; i < 8; i++) s = addDeadBall(s);
+    // Make 9 (2 points) -> remaining balls become dead to total 10
     s = pocketBall(s, 9);
     const sum = getRackSummary(s);
     expect(sum.total).toBe(10);
@@ -123,5 +122,38 @@ describe("APA 9-ball engine", () => {
 
     s = undo(s);
     expect(s.rack.rackEnded).toBe(false);
+  });
+
+  it("marking a ball dead prevents pocketing it", () => {
+    let s = newMatch("A");
+    s = markDeadBall(s, 4);
+    expect(() => pocketBall(s, 4)).toThrow();
+  });
+
+  it("pocketing a ball prevents marking it dead", () => {
+    let s = newMatch("A");
+    s = pocketBall(s, 5);
+    expect(() => markDeadBall(s, 5)).toThrow();
+  });
+
+  it("pocketing the same ball twice throws", () => {
+    let s = newMatch("A");
+    s = pocketBall(s, 6);
+    expect(() => pocketBall(s, 6)).toThrow();
+  });
+
+  it("marking the 9-ball dead throws", () => {
+    let s = newMatch("A");
+    expect(() => markDeadBall(s, 9)).toThrow();
+  });
+
+  it("auto-deads remaining balls when 9 is made after other balls", () => {
+    let s = newMatch("A");
+    s = pocketBall(s, 1);
+    s = pocketBall(s, 8);
+    s = pocketBall(s, 9);
+    const sum = getRackSummary(s);
+    expect(sum.dead).toBe(6);
+    expect(sum.total).toBe(10);
   });
 });
