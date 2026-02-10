@@ -35,6 +35,7 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
   const [state, setState] = useState<MatchState>(route.params.matchState);
   const [error, setError] = useState<string | null>(null);
   const [deadMode, setDeadMode] = useState(false);
+  const [showMatchEndModal, setShowMatchEndModal] = useState(false);
   const longPressHandledRef = useRef(false);
   const insets = useSafeAreaInsets();
   const ACTION_BAR_HEIGHT = 72;
@@ -46,9 +47,11 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
 
   useEffect(() => {
     if (state.matchEnded) {
-      navigation.replace("Summary", { finalState: state });
+      setShowMatchEndModal(true);
+    } else {
+      setShowMatchEndModal(false);
     }
-  }, [state, navigation]);
+  }, [state.matchEnded]);
   useEffect(() => {
     if (state.rack.rackEnded) {
       setDeadMode(false);
@@ -106,6 +109,8 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
 
   const playerAName = state.config.playerAName?.trim() || "Player A";
   const playerBName = state.config.playerBName?.trim() || "Player B";
+  const winnerName =
+    state.totals.totalPointsA >= state.pointsToWinA ? playerAName : playerBName;
   const isShooterA = state.currentShooter === "A";
   const isShooterB = state.currentShooter === "B";
 
@@ -279,7 +284,7 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
 
       </ScrollView>
 
-      {!state.rack.rackEnded && (
+      {!state.rack.rackEnded && !state.matchEnded && (
         <View
           style={[
             styles.actionBar,
@@ -291,7 +296,7 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
             },
           ]}
         >
-          <View style={styles.actionBarRow}>
+          <View style={[styles.actionBarRow, { height: ACTION_BAR_HEIGHT }]}>
             <Pressable style={styles.actionBarButton} onPress={() => safeUpdate(miss)}>
               <Text style={styles.actionBarText}>Miss</Text>
             </Pressable>
@@ -313,7 +318,7 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
         </View>
       )}
 
-      <Modal transparent visible={state.rack.rackEnded} animationType="slide">
+      <Modal transparent visible={state.rack.rackEnded && !state.matchEnded} animationType="slide">
         <View style={styles.modalBackdrop}>
           <View
             style={[
@@ -342,6 +347,44 @@ export default function LiveMatchScreen({ navigation, route }: Props) {
                   disabled={!summary.isValid}
                 >
                   <Text style={styles.modalButtonText}>Next Rack</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal transparent visible={state.matchEnded && showMatchEndModal} animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: appTheme.colors.card, borderColor: appTheme.colors.cardBorder },
+            ]}
+          >
+            <Text style={styles.modalTitle}>Match Complete</Text>
+            <Text style={styles.modalText}>Winner: {winnerName}</Text>
+            <Text style={styles.modalText}>
+              {playerAName}: {state.totals.totalPointsA} / {state.pointsToWinA}
+            </Text>
+            <Text style={styles.modalText}>
+              {playerBName}: {state.totals.totalPointsB} / {state.pointsToWinB}
+            </Text>
+            <View style={styles.modalActions}>
+              <View style={styles.modalUndoWrap}>
+                <Pressable style={styles.modalSecondaryButton} onPress={() => safeUpdate(undo)}>
+                  <Text style={styles.modalSecondaryText}>Undo</Text>
+                </Pressable>
+              </View>
+              <View style={styles.modalNextWrap}>
+                <Pressable
+                  style={styles.modalButton}
+                  onPress={() => {
+                    setShowMatchEndModal(false);
+                    navigation.replace("Summary", { finalState: state });
+                  }}
+                >
+                  <Text style={styles.modalButtonText}>End Match</Text>
                 </Pressable>
               </View>
             </View>
@@ -583,7 +626,6 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     paddingHorizontal: 16,
-    paddingTop: 10,
     backgroundColor: "#10161d",
     borderTopWidth: 1,
     borderTopColor: "#1f2a36",
@@ -591,7 +633,8 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: -3 },
-    elevation: 10,
+    elevation: 20,
+    zIndex: 50,
   },
   actionBarRow: {
     flexDirection: "row",
